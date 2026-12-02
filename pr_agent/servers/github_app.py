@@ -387,12 +387,44 @@ def is_bot_user(sender, sender_type):
     return False
 
 
+def _delegating_bot_own_pr_activity(body: dict, event: str, action: str) -> bool:
+    """
+    Whether an allowlisted bot acts on its OWN PR after opening it: it pushed a new head (`synchronize`)
+    or commented a slash command such as `/review`. Same-author check uses the sender id or login.
+    """
+    sender = body.get("sender") or {}
+    if sender.get("type") != "Bot" or not _delegating_bot_login(sender):
+        return False
+    if event == "pull_request" and action == "synchronize":
+        author = (body.get("pull_request") or {}).get("user") or {}
+    elif event == "issue_comment" and action == "created":
+        issue = body.get("issue") or {}
+        if not issue.get("pull_request"):
+            return False
+        comment_body = (body.get("comment") or {}).get("body")
+        if not isinstance(comment_body, str) or not comment_body.lstrip().startswith("/"):
+            return False
+        author = issue.get("user") or {}
+    else:
+        return False
+    if not _delegating_bot_login(author):
+        return False
+    sender_id, author_id = sender.get("id"), author.get("id")
+    if type(sender_id) is int and type(author_id) is int:
+        return sender_id == author_id
+    login, author_login = sender.get("login"), author.get("login")
+    return isinstance(login, str) and isinstance(author_login, str) and login.lower() == author_login.lower()
+
+
 def _is_delegating_bot_pr_event(body: dict, event: str, action: str) -> bool:
     """
-    Whether an allowlisted bot just opened its own PR. It is reviewed like any PR: on the requester's
-    tokens when its body names one (see `_requester_identity`), otherwise on the regular model chain.
+    Whether an allowlisted bot just opened its own PR, or later pushed to it / commented a slash command on it.
+    It is reviewed like any PR: on the requester's tokens when its body names one (see `_requester_identity`),
+    otherwise on the regular model chain.
     """
-    return event == "pull_request" and action in _REQUESTER_ACTIONS and _delegating_bot_opened_own_pr(body)
+    if event == "pull_request" and action in _REQUESTER_ACTIONS and _delegating_bot_opened_own_pr(body):
+        return True
+    return _delegating_bot_own_pr_activity(body, event, action)
 
 
 def should_process_pr_logic(body) -> bool:

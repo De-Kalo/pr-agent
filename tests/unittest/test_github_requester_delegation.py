@@ -244,3 +244,50 @@ async def test_footer_names_the_requester(monkeypatch):
         details = get_run_details()
         details.model_used = "anthropic/claude-sonnet-4-6"
         assert "(requester's Claude Code setup token)" in _review_model_footer()
+
+
+def _bot_comment(sender=(BOT, 500, "Bot"), author=(BOT, 500, "Bot"), text="/review"):
+    body = _comment_body(42, author=author)
+    body["sender"] = {"login": sender[0], "id": sender[1], "type": sender[2]}
+    body["comment"]["body"] = text
+    return body
+
+
+def test_allowlisted_bot_synchronize_on_own_pr_allowed(monkeypatch):
+    _settings(monkeypatch)
+    assert github_app._is_delegating_bot_pr_event(_pr_body("synchronize"), "pull_request", "synchronize") is True
+
+
+def test_allowlisted_bot_slash_comment_on_own_pr_allowed(monkeypatch):
+    _settings(monkeypatch)
+    assert github_app._is_delegating_bot_pr_event(_bot_comment(), "issue_comment", "created") is True
+
+
+def test_allowlisted_bot_plain_comment_blocked(monkeypatch):
+    _settings(monkeypatch)
+    assert github_app._is_delegating_bot_pr_event(_bot_comment(text="thanks"), "issue_comment", "created") is False
+
+
+def test_allowlisted_bot_on_other_authors_pr_blocked(monkeypatch):
+    _settings(monkeypatch)
+    other = ("someone", 77, "User")
+    sync = _pr_body("synchronize", author=other)
+    assert github_app._is_delegating_bot_pr_event(sync, "pull_request", "synchronize") is False
+    assert github_app._is_delegating_bot_pr_event(_bot_comment(author=other), "issue_comment", "created") is False
+    other_bot = ("imaginer-dekalo[bot]", 600, "Bot")
+    assert github_app._is_delegating_bot_pr_event(_bot_comment(author=other_bot), "issue_comment", "created") is False
+
+
+def test_non_allowlisted_bot_blocked(monkeypatch):
+    _settings(monkeypatch)
+    other = ("imaginer-dekalo[bot]", 600, "Bot")
+    sync = _pr_body("synchronize", author=other, sender=other)
+    assert github_app._is_delegating_bot_pr_event(sync, "pull_request", "synchronize") is False
+    assert github_app._is_delegating_bot_pr_event(
+        _bot_comment(sender=other, author=other), "issue_comment", "created") is False
+
+
+def test_disabled_allowlist_blocks_own_pr_activity(monkeypatch):
+    _settings(monkeypatch, bots=())
+    assert github_app._is_delegating_bot_pr_event(_pr_body("synchronize"), "pull_request", "synchronize") is False
+    assert github_app._is_delegating_bot_pr_event(_bot_comment(), "issue_comment", "created") is False
