@@ -68,8 +68,9 @@ The GitHub App must subscribe to Pull request events and have a configured webho
 commands run when the author opens their PR, subject to the existing repository, draft, and action filters.
 Other configured PR actions can use the token when the author also triggered the event. Commands the author
 comments on their own PR, such as `/review`, use the same order. PR-Agent uses the configured OpenAI fallback if
-a token is missing or Claude Code cannot complete the request. Commands that other people comment, push, and
-submitted-review commands use the regular backend and its configured model chain.
+a token is missing or Claude Code cannot complete the request. Reviews after a push use the same order when the
+author pushed. Commands that other people comment, pushes by anyone else, and submitted-review commands use the
+regular backend and its configured model chain.
 The **Reviewed with** line in the review identifies the model and whether it used a Claude Code setup token
 or an OpenAI API key.
 
@@ -103,8 +104,9 @@ PR body when it creates the PR:
 <!-- imparity-requested-by: {"githubId":123,"login":"x","task":"<id>"} -->
 ```
 
-The requester's identity is used only when the PR author is in `github_app.requester_delegating_bots` and either
-the bot itself opened the PR (event sender is the bot, and the body is the one the bot wrote), or the requester named in the marker comments a command such as `/review`. A bot readying a draft does not
+The requester's identity is used only when the PR author is in `github_app.requester_delegating_bots` and one of these holds:
+the bot itself opened the PR (event sender is the bot, and the body is the one the bot wrote), the requester named in the marker comments a command such as `/review`, or the bot pushes to the PR and GitHub's
+edit history shows that only the bot ever edited the body. A bot readying a draft does not
 qualify, because a human may have edited the body since it was opened; the requester comments `/review` instead.
 A marker on any other PR, a body with more than one marker, a malformed marker, or a commenter other than the requester changes nothing. The requester must have registered a
 token on the token screen; otherwise the regular chain runs. The footer reads **requester's ChatGPT plan token**

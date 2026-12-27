@@ -568,12 +568,64 @@ def _delegating_bot_opened_own_pr(body: dict) -> bool:
     )
 
 
-def _requester_identity(body: dict) -> int | None:
+_PR_BODY_EDITORS_QUERY = """
+query($owner: String!, $repo: String!, $number: Int!) {
+    repository(owner: $owner, name: $repo) {
+        pullRequest(number: $number) {
+            body
+            author { __typename login }
+            userContentEdits(first: 100) {
+                totalCount
+                nodes { editor { __typename login } }
+            }
+        }
+    }
+}
+"""
+
+
+def _bot_wrote_whole_pr_body(body: dict, api_url: str) -> bool:
+    """
+    Whether GitHub's edit history shows that only the bot that authored the PR ever wrote its body.
+
+    A push payload carries the current body but not who wrote it, so a marker in it proves nothing by itself:
+    anyone with write access could have edited it. Any doubt (lookup failure, unknown editor, a history too long
+    to read whole, a body that changed since the event) returns False, and the regular model chain runs.
+    """
+    try:
+        provider = get_git_provider_with_context(pr_url=api_url)
+        owner, repo = provider.repo.split("/")
+        _, response = provider.github_client._Github__requester.graphql_query(
+            _PR_BODY_EDITORS_QUERY, {"owner": owner, "repo": repo, "number": provider.pr_num}
+        )
+        pr = response["data"]["repository"]["pullRequest"]
+        author, edits = pr["author"], pr["userContentEdits"]
+        nodes = edits["nodes"]
+        return (
+            author["__typename"] == "Bot" and bool(author["login"])
+            and _requester_marker_id(pr["body"]) == _requester_marker_id(body["pull_request"].get("body"))
+            and edits["totalCount"] == len(nodes)
+            and all(node["editor"] == author for node in nodes)
+        )
+    except Exception as e:
+        get_logger().warning(f"Could not verify who wrote the PR body. Continuing with model fallback: {e}")
+        return False
+
+
+def _delegating_bot_push_requester(body: dict) -> int | None:
+    """Return the marker's requester when an allowlisted bot pushed to its own PR. The marker is not verified here."""
+    if not _delegating_bot_own_pr_activity(body, "pull_request", body.get("action")):
+        return None
+    return _requester_marker_id((body.get("pull_request") or {}).get("body"))
+
+
+def _requester_identity(body: dict, push_marker_verified: bool = False) -> int | None:
     """
     Return the requester's GitHub id for a PR written by an allowlisted bot on someone's behalf.
 
-    Only two events qualify: the bot itself opening its own PR, or the requester named in the
-    marker commenting on it. Anyone else, and every PR not authored by an allowlisted bot, gets None.
+    Three events qualify: the bot itself opening its own PR, the requester named in the marker commenting on
+    it, or the bot pushing to it once `_bot_wrote_whole_pr_body` has verified the marker. Anyone else, and
+    every PR not authored by an allowlisted bot, gets None.
     """
     pr = body.get("pull_request") or body.get("issue") or {}
     if not _delegating_bot_login(pr.get("user") or {}):
@@ -583,10 +635,12 @@ def _requester_identity(body: dict) -> int | None:
         return None
     if "comment" in body:
         return requester_id if (body.get("sender") or {}).get("id") == requester_id else None
+    if push_marker_verified and _delegating_bot_push_requester(body) == requester_id:
+        return requester_id
     return requester_id if _delegating_bot_opened_own_pr(body) else None
 
 
-def _pr_author_identity(body: dict) -> tuple[int, int, bool] | None:
+def _pr_author_identity(body: dict, push_marker_verified: bool = False) -> tuple[int, int, bool] | None:
     """
     Return (installation_id, user_id, delegated) of the member whose tokens may pay for this event.
 
@@ -600,7 +654,7 @@ def _pr_author_identity(body: dict) -> tuple[int, int, bool] | None:
     sender_id = (body.get("sender") or {}).get("id")
     if type(installation_id) is not int or installation_id <= 0:
         return None
-    requester_id = _requester_identity(body)
+    requester_id = _requester_identity(body, push_marker_verified)
     if requester_id is not None:
         return installation_id, requester_id, True
     if (
@@ -611,8 +665,8 @@ def _pr_author_identity(body: dict) -> tuple[int, int, bool] | None:
     return installation_id, author_id, False
 
 
-async def _pr_author_claude_token(body: dict) -> str:
-    identity = _pr_author_identity(body)
+async def _pr_author_claude_token(body: dict, push_marker_verified: bool = False) -> str:
+    identity = _pr_author_identity(body, push_marker_verified)
     if identity is None:
         return ""
     installation_id, author_id, _ = identity
@@ -627,8 +681,10 @@ async def _pr_author_claude_token(body: dict) -> str:
         return ""
 
 
-async def _pr_author_chatgpt_plan_credentials(body: dict) -> claude_token_portal.ChatGPTPlanCredentials | None:
-    identity = _pr_author_identity(body)
+async def _pr_author_chatgpt_plan_credentials(
+    body: dict, push_marker_verified: bool = False
+) -> claude_token_portal.ChatGPTPlanCredentials | None:
+    identity = _pr_author_identity(body, push_marker_verified)
     if not identity or identity[0] != global_settings.get("github_app.claude_token_installation_id"):
         return None
     try:
@@ -646,18 +702,22 @@ async def _pr_author_backend(body: dict, agent: PRAgent) -> tuple[PRAgent, tuple
     `_requester_identity`). Tokens exist only for org members who registered them, so a marker naming
     anyone else finds nothing and the regular chain runs.
     """
-    identity = _pr_author_identity(body)
+    push_marker_verified = (
+        _delegating_bot_push_requester(body) is not None
+        and await asyncio.to_thread(_bot_wrote_whole_pr_body, body, body["pull_request"]["url"])
+    )
+    identity = _pr_author_identity(body, push_marker_verified)
     owner = "requester's " if identity and identity[2] else ""
     claude_model = plan_model = None
     claude_token = ""
     if global_settings.get("github_app.author_claude_tokens", False):
-        claude_token = await _pr_author_claude_token(body)
+        claude_token = await _pr_author_claude_token(body, push_marker_verified)
         if claude_token:
             claude_model = global_settings.get("github_app.author_claude_model")
             agent = PRAgent(ai_handler=partial(ClaudeCodeAIHandler, token=claude_token, credential_owner=owner))
     configured_plan_model = global_settings.get("github_app.author_chatgpt_plan_model")
     if configured_plan_model:
-        plan = await _pr_author_chatgpt_plan_credentials(body)
+        plan = await _pr_author_chatgpt_plan_credentials(body, push_marker_verified)
         if plan:
             plan_model = f"{CHATGPT_PLAN_MODEL_PREFIX}{configured_plan_model}"
             agent = PRAgent(ai_handler=partial(
@@ -692,7 +752,7 @@ async def _perform_auto_commands_github(commands_conf: str, agent: PRAgent, body
         get_logger().info(f"No {commands_conf} configured, skipping auto commands")
         return
     preferred_models = ()
-    if commands_conf == "pr_commands":
+    if commands_conf in ("pr_commands", "push_commands"):
         agent, preferred_models = await _pr_author_backend(body, agent)
     get_settings().set("config.is_auto_command", True)
     provider = _check_run_provider(api_url)
