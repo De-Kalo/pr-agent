@@ -608,7 +608,7 @@ def _bot_wrote_whole_pr_body(body: dict, api_url: str) -> bool:
             and all(node["editor"] == author for node in nodes)
         )
     except Exception as e:
-        get_logger().warning(f"Could not verify who wrote the PR body. Continuing with model fallback: {e}")
+        get_logger().warning(f"Could not verify who wrote the PR body, so its requester marker is ignored: {e}")
         return False
 
 

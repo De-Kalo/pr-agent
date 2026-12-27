@@ -381,3 +381,10 @@ async def test_someone_elses_push_never_uses_the_authors_token(monkeypatch, auth
     delegated.handle_request.assert_not_awaited()
     assert default.handle_request.await_count == 1
     query.assert_not_called()
+
+
+@pytest.mark.parametrize("body", [_pr_body(), _pr_body("ready_for_review"), _comment_body(42)])
+def test_only_a_push_needs_the_body_history(monkeypatch, body):
+    _settings(monkeypatch)
+    assert github_app._delegating_bot_push_requester(body) is None
+    assert github_app._delegating_bot_push_requester(_pr_body("synchronize")) == 42
