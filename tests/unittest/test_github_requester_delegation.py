@@ -291,3 +291,100 @@ def test_disabled_allowlist_blocks_own_pr_activity(monkeypatch):
     _settings(monkeypatch, bots=())
     assert github_app._is_delegating_bot_pr_event(_pr_body("synchronize"), "pull_request", "synchronize") is False
     assert github_app._is_delegating_bot_pr_event(_bot_comment(), "issue_comment", "created") is False
+
+
+BOT_NODE = {"__typename": "Bot", "login": "dbarnacle-bots-de-kalo"}
+HUMAN_NODE = {"__typename": "User", "login": "mallory"}
+
+
+def _body_history(*editors, author=BOT_NODE, body=GOOD, total=None):
+    return {"data": {"repository": {"pullRequest": {
+        "body": body, "author": author,
+        "userContentEdits": {"totalCount": len(editors) if total is None else total,
+                             "nodes": [{"editor": editor} for editor in editors]},
+    }}}}
+
+
+async def _dispatch_push(monkeypatch, body, history=None):
+    provider = Mock(repo="org/repo", pr_num=1)
+    query = provider.github_client._Github__requester.graphql_query
+    if isinstance(history, Exception):
+        query.side_effect = history
+    else:
+        query.return_value = ({}, history)
+    monkeypatch.setattr(github_app, "apply_repo_settings", Mock())
+    monkeypatch.setattr(github_app, "should_process_pr_logic", lambda _: True)
+    monkeypatch.setattr(github_app, "get_git_provider_with_context", Mock(return_value=provider))
+    default_agent = Mock(handle_request=AsyncMock(return_value=True))
+    delegated_agent = Mock(handle_request=AsyncMock(return_value=True))
+    factory = Mock(side_effect=lambda **kwargs: delegated_agent if kwargs else default_agent)
+    monkeypatch.setattr(github_app, "PRAgent", factory)
+    body = {**body, "before": "a", "after": "b"}
+    body["pull_request"] = {**body["pull_request"], "created_at": "1", "updated_at": "2"}
+    settings = deepcopy(github_app.get_settings())
+    settings.set("github_app.handle_push_trigger", True)
+    settings.set("github_app.push_commands", ["/review"])
+    settings.set("config.disable_auto_feedback", False)
+    settings.set("github.publish_as_check_run", False)
+    settings.set("github.ignore_bot_pr", True)
+    with request_cycle_context({"settings": settings}):
+        await github_app._dispatch_request(body, "pull_request", "synchronize")
+    return factory, delegated_agent, default_agent, query
+
+
+@pytest.mark.parametrize("editors", [(), (BOT_NODE, BOT_NODE)])
+async def test_bot_push_reviewed_on_requester_token(monkeypatch, editors):
+    _settings(monkeypatch)
+    factory, delegated, default, _ = await _dispatch_push(
+        monkeypatch, _pr_body("synchronize"), _body_history(*editors))
+    handler = factory.call_args.kwargs["ai_handler"]
+    assert handler.keywords["token"] == "alice-token"
+    assert handler.keywords["credential_owner"] == "requester's "
+    assert delegated.handle_request.await_count == 1
+    default.handle_request.assert_not_awaited()
+
+
+@pytest.mark.parametrize("history", [
+    _body_history(BOT_NODE, HUMAN_NODE),
+    _body_history(BOT_NODE, HUMAN_NODE, BOT_NODE),  # the bot saving a human's text again does not vouch for it
+    _body_history(None),  # a deleted account
+    _body_history(BOT_NODE, total=101),
+    _body_history(author=HUMAN_NODE),
+    _body_history(body=GOOD.replace("42", "99")),
+    {"errors": [{"message": "no"}]},
+    RuntimeError("GitHub is down"),
+])
+async def test_bot_push_with_unverified_marker_uses_regular_chain(monkeypatch, history):
+    _settings(monkeypatch)
+    factory, delegated, default, _ = await _dispatch_push(monkeypatch, _pr_body("synchronize"), history)
+    factory.assert_called_once_with()
+    delegated.handle_request.assert_not_awaited()
+    assert default.handle_request.await_count == 1
+
+
+async def test_author_push_uses_own_token_without_a_body_lookup(monkeypatch):
+    _settings(monkeypatch)
+    human = ("human", 99, "User")
+    factory, delegated, _, query = await _dispatch_push(
+        monkeypatch, _pr_body("synchronize", author=human, sender=human))
+    assert factory.call_args.kwargs["ai_handler"].keywords["token"] == "mallory-token"
+    assert delegated.handle_request.await_count == 1
+    query.assert_not_called()
+
+
+@pytest.mark.parametrize("author", [("alice", 42, "User"), (BOT, 500, "Bot")])
+async def test_someone_elses_push_never_uses_the_authors_token(monkeypatch, author):
+    _settings(monkeypatch)
+    factory, delegated, default, query = await _dispatch_push(
+        monkeypatch, _pr_body("synchronize", author=author, sender=("human", 99, "User")))
+    factory.assert_called_once_with()
+    delegated.handle_request.assert_not_awaited()
+    assert default.handle_request.await_count == 1
+    query.assert_not_called()
+
+
+@pytest.mark.parametrize("body", [_pr_body(), _pr_body("ready_for_review"), _comment_body(42)])
+def test_only_a_push_needs_the_body_history(monkeypatch, body):
+    _settings(monkeypatch)
+    assert github_app._delegating_bot_push_requester(body) is None
+    assert github_app._delegating_bot_push_requester(_pr_body("synchronize")) == 42
