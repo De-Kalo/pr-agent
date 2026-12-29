@@ -79,8 +79,8 @@ Claude Opus 5.6 needs Claude Code 2.1.354 or later (pinned in `bin/post_compile`
 `claude-opus-5-5` on the same token and a warning is logged. Usage limits, timeouts and expired tokens skip this retry.
 
 The ChatGPT plan review path is disabled by default. Set `GITHUB_APP__AUTHOR_CHATGPT_PLAN_MODEL` to a model
-that the ChatGPT plan's Codex backend offers, such as `gpt-5.6-sol`. Public API models such as `gpt-6.1-sol` are
-not available there. The setting also shows a **Connect ChatGPT** form on the token screen below.
+that the ChatGPT plan's Codex backend offers, such as `gpt-6.2-sol` (`~/.codex/models_cache.json`
+lists what a plan offers). The setting also shows a **Connect ChatGPT** form on the token screen below.
 
 Members create a separate Codex sign-in, so a server-side refresh does not sign out their own Codex CLI:
 

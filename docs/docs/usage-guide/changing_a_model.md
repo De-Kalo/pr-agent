@@ -1029,7 +1029,7 @@ With the OpenAI models that support reasoning effort (eg: gpt-5.6-terra), you ca
 
 For a model served through an OpenAI-compatible endpoint that litellm does not recognize as reasoning-capable, add its ID to `config.additional_reasoning_effort_models`. For known models support is decided by litellm's bundled reasoning metadata plus the maintained Grok registry (Grok ids resolve through their `xai/` prefix) with Claude models left out of the metadata path (their reasoning comes from the dedicated extended/adaptive thinking settings; an explicit entry in the list above still applies to them). Config IDs match exactly or through any provider prefix (e.g. `"deepseek-v4-flash-0731"` matches `"openai/deepseek-v4-flash-0731"`). When LiteLLM does not recognize the model, PR-Agent sets `allowed_openai_params = ["reasoning_effort"]` so the parameter reaches the endpoint. Note the default `"medium"` may be rejected by providers that accept a different subset (e.g. `"none"/"low"/"high"/"max"`); adding a custom model ID surfaces that provider-side error instead of silently dropping the setting.
 
-For GPT-6 Sol, Luna, or GPT-6.1 Sol hosted outside OpenAI, Azure, or OpenRouter under the same
+For GPT-6 Sol, Luna, GPT-6.1 Sol, or GPT-6.2 Sol hosted outside OpenAI, Azure, or OpenRouter under the same
 model ID, add the ID to this list to explicitly enable `reasoning_effort`.
 
 To use [GPT-6 Sol](https://developers.openai.com/api/docs/models/gpt-6-sol) or
@@ -1045,9 +1045,9 @@ For recognized native Sol-tier GPT-6 IDs on OpenAI, Azure, and OpenRouter routes
 PR-Agent omits temperature.
 GPT-6 Sol and GPT-6 Luna accept `none`: OpenAI routes pass it through unchanged, Azure routes
 preserve it, and OpenRouter maps it to disabled reasoning.
-GPT-6.1 Sol omits `none` from its supported levels, so PR-Agent clamps it to `low` instead; see
-its own section below.
-All three map `max` to `xhigh` on Azure and OpenRouter, and the legacy `minimal` setting is
+GPT-6.1 Sol and GPT-6.2 Sol don't accept `none`, so PR-Agent clamps it to `low` instead; see
+their own section below.
+All four map `max` to `xhigh` on Azure and OpenRouter, and the legacy `minimal` setting is
 mapped to `low`.
 Each has a 1,050,000-token context window, a 922,000-token input ceiling,
 and support up to 128,000 output tokens. PR-Agent also applies `config.max_model_tokens` unless
@@ -1065,18 +1065,19 @@ For unregistered literal IDs, prompt budgeting requires usable LiteLLM metadata 
 For bare Sol-tier GPT-6 IDs on non-native custom providers, a positive `config.custom_model_max_tokens`
 takes precedence over the native registry value.
 
-To use [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol):
+To use [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol) or
+[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol):
 
 ```toml
 [config]
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol" # or "gpt-6.1-sol"
 reasoning_effort = "medium" # "low", "medium", "high", "xhigh", "max"
 ```
 
-GPT-6.1 Sol shares the routing above: same temperature handling, same `max`/`minimal` mapping,
+Both share the routing above: same temperature handling, same `max`/`minimal` mapping,
 and the same 1,050,000-token context window, 922,000-token input ceiling, and 128,000-token
-output limit. Its model page lists `low`, `medium` (default), `high`, `xhigh`, and `max` only,
-so `none` is **not** supported and PR-Agent clamps a configured `none` to `low`.
+output limit. The GPT-6.1 Sol page lists `low`, `medium` (default), `high`, `xhigh`, and `max` only,
+and the GPT-6.2 Sol page says the API rejects `none`, so `none` is **not** supported and PR-Agent clamps a configured `none` to `low`.
 For `config.reasoning_effort`, this covers the OpenAI, Azure, Azure AI, aiohttp
 and OpenRouter routes. On OpenRouter, it also applies to an explicit
 `openrouter.reasoning_effort = "none"`; a positive `openrouter.reasoning_max_tokens`
@@ -1158,7 +1159,7 @@ count against that budget, the visible answer can come back empty or truncated. 
 including bare Astra IDs on custom providers. OpenRouter Astra uses this parameter only
 without a routing suffix or with `:nitro`/`:floor`. Other routes use `max_tokens`, and
 the `azure_text` and `text-completion-openai` routes always use `max_tokens`.
-Use a value supported by the selected model. GPT-6 Astra, Sol, Luna, and GPT-6.1 Sol support
+Use a value supported by the selected model. GPT-6 Astra, Sol, Luna, GPT-6.1 Sol, and GPT-6.2 Sol support
 at most 128,000 output tokens, including reasoning tokens.
 PR-Agent does not automatically clamp this setting to the model's output limit.
 Values below 4096 are raised to 4096, and non-numeric or negative values are ignored; both log a warning.

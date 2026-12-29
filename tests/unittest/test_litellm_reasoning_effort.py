@@ -1040,7 +1040,7 @@ class TestLiteLLMReasoningEffortGPT6:
                      "AWS_SESSION_TOKEN", "AWS_REGION_NAME", "OPENAI_API_KEY"):
             monkeypatch.delenv(name, raising=False)
 
-    @pytest.mark.parametrize("model", ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize("provider", ["openai", "azure"])
     @pytest.mark.parametrize("effort", ["low", "medium", "high", "xhigh", "max"])
     def test_litellm_forwards_gpt6_reasoning(self, monkeypatch, model, provider, effort):
@@ -1092,6 +1092,7 @@ class TestLiteLLMReasoningEffortGPT6:
         ("gpt-6-sol", "none"),
         ("gpt-6-luna", "none"),
         ("gpt-6.1-sol", "low"),
+        ("gpt-6.2-sol", "low"),
     ])
     @pytest.mark.parametrize(("effort", "expected"), [
         ("low", "low"),
@@ -1167,7 +1168,7 @@ class TestLiteLLMReasoningEffortGPT6:
             assert "extra_body" not in kwargs
         assert "temperature" not in kwargs
 
-    @pytest.mark.parametrize("model", ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize("prefix", ["", "openai/", "azure/", "azure/openai/"])
     @pytest.mark.parametrize("suffix", ["", "_thinking"])
     @pytest.mark.parametrize("azure", [False, True])
@@ -1191,7 +1192,7 @@ class TestLiteLLMReasoningEffortGPT6:
         assert kwargs["reasoning_effort"] == "medium"
         assert "temperature" not in kwargs
 
-    @pytest.mark.parametrize("model", ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.asyncio
     async def test_gpt6_output_limit(self, monkeypatch, model):
         fake_settings = create_mock_settings("max")
@@ -1207,7 +1208,7 @@ class TestLiteLLMReasoningEffortGPT6:
         assert kwargs["max_completion_tokens"] == 4096
         assert "max_tokens" not in kwargs
 
-    @pytest.mark.parametrize("model", ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize("prefix", ["", "openai/", "azure/", "azure/openai/"])
     @pytest.mark.parametrize("suffix", ["", "_thinking"])
     @pytest.mark.asyncio
@@ -1249,12 +1250,14 @@ class TestLiteLLMReasoningEffortGPT6:
 
     # The maintained registry, transcribed from the OpenAI model pages:
     # https://developers.openai.com/api/docs/models/gpt-6-astra (no "none"),
-    # .../gpt-6-sol and .../gpt-6-luna (accept "none"), .../gpt-6.1-sol (no "none").
+    # .../gpt-6-sol and .../gpt-6-luna (accept "none"), .../gpt-6.1-sol and
+    # .../gpt-6.2-sol (no "none").
     @pytest.mark.parametrize(("model", "accepts_none"), [
         ("gpt-6-astra", False),
         ("gpt-6-sol", True),
         ("gpt-6-luna", True),
         ("gpt-6.1-sol", False),
+        ("gpt-6.2-sol", False),
     ])
     def test_gpt6_none_effort_registry_matches_model_pages(self, model, accepts_none):
         assert (model in GPT6_MODELS_WITHOUT_NONE_EFFORT) is not accepts_none
@@ -1289,6 +1292,7 @@ class TestLiteLLMReasoningEffortGPT6:
         # GPT-6.1 Sol's page omits "none", so {"enabled": false} would silently turn a
         # supported reasoning model into a non-reasoning one instead of clamping the level.
         ("gpt-6.1-sol", {"effort": ReasoningEffort.LOW.value}),
+        ("gpt-6.2-sol", {"effort": ReasoningEffort.LOW.value}),
         # Control: GPT-6 Sol does accept "none", so its OpenRouter mapping is unchanged.
         ("gpt-6-sol", {"enabled": False}),
     ])

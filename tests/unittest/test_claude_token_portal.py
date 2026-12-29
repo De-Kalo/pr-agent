@@ -230,7 +230,7 @@ def test_failed_plan_refresh_uses_another_workers_record(monkeypatch, other_work
 
 
 def test_portal_connects_chatgpt_from_codex_auth(portal_settings, monkeypatch):
-    portal_settings["github_app.author_chatgpt_plan_model"] = "gpt-5.6-sol"
+    portal_settings["github_app.author_chatgpt_plan_model"] = "gpt-6.2-sol"
     store = VersionedStore()
 
     async def github_member(config, code, verifier):
@@ -267,7 +267,7 @@ def test_portal_connects_chatgpt_from_codex_auth(portal_settings, monkeypatch):
     assert order == sorted(order)
     assert "✓ ChatGPT connected" in page
     assert "✗ No Claude token. Skipped for your PRs." in page
-    assert "<code>gpt-5.6-sol</code>" in page
+    assert "<code>gpt-6.2-sol</code>" in page
 
     removed = client.post("/claude-token", data={"action": "remove_chatgpt", "csrf": csrf})
     assert removed.status_code == 200
