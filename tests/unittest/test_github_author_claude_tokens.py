@@ -45,7 +45,7 @@ async def test_opened_pr_uses_only_its_authors_token(
     claude_agent = Mock(handle_request=AsyncMock(return_value=True))
     factory = Mock(side_effect=lambda **kwargs: claude_agent if kwargs else default_agent)
     monkeypatch.setattr(github_app, "PRAgent", factory)
-    completion = AsyncMock(return_value=("review", "stop"))
+    completion = AsyncMock(return_value=("review", "stop", "claude-sonnet-4-6"))
     monkeypatch.setattr(claude_code, "_claude_code_completion", completion)
 
     settings = deepcopy(github_app.get_settings())
@@ -107,6 +107,7 @@ async def test_claude_cli_receives_only_the_selected_token(monkeypatch):
         assert Path(args[args.index("--system-prompt-file") + 1]).read_text() == "system"
         assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "author-token"
         assert env["MAX_THINKING_TOKENS"] == "0"
+        assert env["CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK"] == "1"
         assert "ANTHROPIC_API_KEY" not in env
         assert "PR_AGENT_CLAUDE_TOKEN_7_43" not in env
         return process
@@ -134,6 +135,76 @@ async def test_claude_cli_error_reaches_the_fallback_message(monkeypatch):
     handler = claude_code.ClaudeCodeAIHandler(token="author-token")
     with pytest.raises(FallbackEligibleError, match="429 usage_limit_reached You've hit your individual spend limit"):
         await handler.chat_completion("claude-opus-5-5", "system", "diff")
+
+
+def _fake_claude_cli(monkeypatch, responses):
+    """Answer each `claude` launch with the next response. Return the list of models asked for."""
+    asked = []
+
+    async def launch(*args, **kwargs):
+        asked.append(next(arg.removeprefix("--model=") for arg in args if arg.startswith("--model=")))
+        response = responses[len(asked) - 1]
+        process = Mock(returncode=1 if response.get("is_error") else 0)
+        process.communicate = AsyncMock(return_value=(json.dumps(response).encode(), None))
+        return process
+
+    monkeypatch.setattr(claude_code.asyncio, "create_subprocess_exec", launch)
+    return asked
+
+
+def _cli_error(status):
+    return {"subtype": "success", "is_error": True, "api_error_status": status, "result": f"refused {status}"}
+
+
+def _cli_review(*models):
+    return {
+        "subtype": "success", "is_error": False, "result": "review", "stop_reason": "end_turn",
+        "modelUsage": {model: {} for model in models},
+    }
+
+
+@pytest.mark.parametrize("status", [400, 403, 404])
+async def test_refused_opus_5_6_is_tried_once_with_opus_5_5(monkeypatch, status):
+    asked = _fake_claude_cli(monkeypatch, [_cli_error(status), _cli_review("claude-opus-5-5")])
+    logger = Mock()
+    monkeypatch.setattr(claude_code, "get_logger", lambda: logger)
+    init_run_details()
+    handler = claude_code.ClaudeCodeAIHandler(token="author-token")
+
+    assert await handler.chat_completion("claude-opus-5-6", "system", "diff") == ("review", "stop")
+
+    assert asked == ["claude-opus-5-6", "claude-opus-5-5"]
+    logger.warning.assert_called_once()
+    assert "claude-opus-5-6; trying claude-opus-5-5 once" in logger.warning.call_args.args[0]
+    record_model_used("claude-opus-5-6", is_fallback=False)
+    assert _review_model_footer() == "\n\n**Reviewed with** `claude-opus-5-5` (Claude Code setup token)\n"
+
+
+@pytest.mark.parametrize(("model", "statuses"), [
+    ("claude-opus-5-6", [401]),
+    ("claude-opus-5-6", [429]),
+    ("claude-opus-5-6", [529]),
+    ("claude-opus-5-6", [None]),
+    ("claude-opus-5-5", [404]),
+    ("claude-opus-5-6", [404, 404]),
+])
+async def test_other_claude_failures_go_to_the_regular_chain(monkeypatch, model, statuses):
+    asked = _fake_claude_cli(monkeypatch, [_cli_error(status) for status in statuses])
+    handler = claude_code.ClaudeCodeAIHandler(token="author-token")
+
+    with pytest.raises(FallbackEligibleError):
+        await handler.chat_completion(model, "system", "diff")
+
+    assert len(asked) == len(statuses)
+
+
+async def test_footer_names_the_models_claude_code_really_used(monkeypatch):
+    _fake_claude_cli(monkeypatch, [_cli_review("claude-opus-5-6", "claude-opus-4-8")])
+    init_run_details()
+    handler = claude_code.ClaudeCodeAIHandler(token="author-token")
+    await handler.chat_completion("claude-opus-5-6", "system", "diff")
+    record_model_used("claude-opus-5-6", is_fallback=False)
+    assert "`claude-opus-5-6 + claude-opus-4-8` (Claude Code setup token)" in _review_model_footer()
 
 
 @pytest.mark.parametrize(("commenter_id", "uses_author_backend"), [(42, True), (43, False)])

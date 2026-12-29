@@ -61,7 +61,7 @@ Claude model is tried first, then PR-Agent uses its regular model chain.
 | Config var | Example value |
 | --- | --- |
 | `GITHUB_APP__AUTHOR_CLAUDE_TOKENS` | `true` |
-| `GITHUB_APP__AUTHOR_CLAUDE_MODEL` | `claude-sonnet-4-6` |
+| `GITHUB_APP__AUTHOR_CLAUDE_MODEL` | `claude-opus-5-6` |
 | `GITHUB_APP__PR_COMMANDS` | `["/review"]` |
 
 The GitHub App must subscribe to Pull request events and have a configured webhook secret. The automatic
@@ -71,8 +71,12 @@ comments on their own PR, such as `/review`, use the same order. PR-Agent uses t
 a token is missing or Claude Code cannot complete the request. Reviews after a push use the same order when the
 author pushed. Commands that other people comment, pushes by anyone else, and submitted-review commands use the
 regular backend and its configured model chain.
-The **Reviewed with** line in the review identifies the model and whether it used a Claude Code setup token
-or an OpenAI API key.
+The **Reviewed with** line in the review identifies the model that answered and whether it used a Claude Code setup
+token or an OpenAI API key.
+
+Claude Opus 5.6 needs Claude Code 2.1.354 or later (pinned in `bin/post_compile`). If the author's plan refuses
+`claude-opus-5-6`, for example because an Enterprise admin has not turned it on, that request is tried once with
+`claude-opus-5-5` on the same token and a warning is logged. Usage limits, timeouts and expired tokens skip this retry.
 
 The ChatGPT plan review path is disabled by default. Set `GITHUB_APP__AUTHOR_CHATGPT_PLAN_MODEL` to a model
 that the ChatGPT plan's Codex backend offers, such as `gpt-5.6-sol`. Public API models such as `gpt-6.1-sol` are

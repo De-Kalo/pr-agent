@@ -325,6 +325,12 @@ async def test_chat_completion_strips_temperature_for_claude_opus_4_8(monkeypatc
         "bedrock/eu.anthropic.claude-opus-5-5",
         "bedrock/au.anthropic.claude-opus-5-5",
         "bedrock/jp.anthropic.claude-opus-5-5",
+        "anthropic/claude-opus-5-6",
+        "claude-opus-5-6",
+        "vertex_ai/claude-opus-5-6",
+        "bedrock/anthropic.claude-opus-5-6",
+        "bedrock/global.anthropic.claude-opus-5-6",
+        "bedrock/us.anthropic.claude-opus-5-6",
     ],
 )
 async def test_chat_completion_strips_temperature_for_claude_opus_5_family(monkeypatch, model):
@@ -431,6 +437,12 @@ async def test_chat_completion_does_not_use_extended_thinking_for_claude_opus_4_
         "bedrock/eu.anthropic.claude-opus-5-5",
         "bedrock/au.anthropic.claude-opus-5-5",
         "bedrock/jp.anthropic.claude-opus-5-5",
+        "anthropic/claude-opus-5-6",
+        "claude-opus-5-6",
+        "vertex_ai/claude-opus-5-6",
+        "bedrock/anthropic.claude-opus-5-6",
+        "bedrock/global.anthropic.claude-opus-5-6",
+        "bedrock/us.anthropic.claude-opus-5-6",
     ],
 )
 async def test_chat_completion_does_not_use_extended_thinking_for_claude_opus_5_family(monkeypatch, model):
