@@ -186,7 +186,7 @@ class TestOpenRouterAttribution:
 class TestOpenRouterControls:
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize("suffix", ["", "_thinking"])
     @pytest.mark.parametrize("provider", ["", "aiohttp_openai", "ollama"])
     async def test_aiohttp_gpt6_prefix_keeps_native_transport_and_provider_overrides(
@@ -563,7 +563,7 @@ class TestOpenRouterControls:
         assert kwargs["max_tokens"] == 16000
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     async def test_custom_provider_gpt6_probe_matches_completion_limit(self, monkeypatch, model):
         settings = _make_settings(custom_llm_provider="openrouter")
         settings.config.get = lambda key, default=None: 4096 if key == "max_output_tokens" else default
@@ -584,7 +584,7 @@ class TestOpenRouterControls:
         assert "max_completion_tokens" not in probe
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize("suffix", ["", "_thinking"])
     @pytest.mark.parametrize(("prefix", "custom_provider"), [
         ("", "ollama"), ("ollama/", ""), ("", "azure_text"), ("", "text-completion-openai"),
@@ -615,7 +615,7 @@ class TestOpenRouterControls:
         assert "reasoning_effort" not in regular
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize("route", [":nitro", ":floor", ":online", ":exacto"])
     async def test_custom_variant_token_budget_matches_request_model(self, monkeypatch, model, route):
         settings = _make_settings(custom_llm_provider="ollama")
@@ -636,7 +636,7 @@ class TestOpenRouterControls:
             metadata.assert_called_once_with(variant)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize("alias", [
         "{}_thinking", "openai/{}", "openrouter/openai/{}", "openrouter/openai/{}_thinking",
         "openrouter/openai/{}_thinking:nitro", "openrouter/openai/{}_thinking:floor",
@@ -665,7 +665,7 @@ class TestOpenRouterControls:
             metadata.assert_called_once_with(variant)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize("route", [":batch", ":free"])
     @pytest.mark.parametrize(("prefix", "custom_provider"), [
         ("openrouter/openai/", ""), ("openai/", "openrouter"), ("", "openrouter"),
@@ -747,7 +747,7 @@ class TestOpenRouterControls:
             assert "max_tokens" not in kwargs
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize(("provider", "suffix"), [("openai_like", ""), ("ollama", "_thinking")])
     async def test_non_native_provider_respects_explicit_reasoning_opt_in(self, monkeypatch, model, provider, suffix):
         settings = _make_settings(custom_llm_provider=provider)
@@ -768,7 +768,7 @@ class TestOpenRouterControls:
         assert kwargs["reasoning_effort"] == "medium"
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize(("prefix", "custom_provider"), [("", "azure_ai"), ("azure_ai/", "")])
     @pytest.mark.parametrize("effort", ["none", "medium", "max"])
     async def test_azure_ai_gpt6_uses_native_request_parameters(
@@ -807,7 +807,7 @@ class TestOpenRouterControls:
                 assert regular["extra_body"]["reasoning_effort"] == ("xhigh" if effort == "max" else "none")
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     @pytest.mark.parametrize(("prefix", "custom_provider"), [
         ("openrouter/openai/", ""),
         ("openrouter/openai/", "openrouter"),
@@ -975,7 +975,7 @@ class TestOpenRouterControls:
         assert kwargs["extra_body"]["reasoning"] == {"effort": "high"}
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6-astra"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-astra"])
     @pytest.mark.parametrize(("prefix", "custom_provider", "route"), [
         ("openrouter/openai/", "", ""),
         ("openrouter/openai/", "", ":nitro"),
@@ -1002,7 +1002,7 @@ class TestOpenRouterControls:
         assert "reasoning_effort" not in kwargs
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"])
+    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol"])
     async def test_gpt6_openrouter_budget_keeps_precedence_over_minimal(self, monkeypatch, model):
         logger = MagicMock()
         monkeypatch.setattr(litellm_handler, "get_logger", lambda: logger)
