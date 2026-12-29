@@ -44,7 +44,9 @@ class TestGetMaxTokens:
         assert get_max_tokens(model) == expected
         assert get_max_tokens(model, ignore_max_model_tokens=True) == 16000
 
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-sol", "gpt-5.6"])
+    @pytest.mark.parametrize("model", [
+        "gpt-6-sol", "gpt-6-luna", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-sol", "gpt-5.6",
+    ])
     @pytest.mark.parametrize("provider", ["", "openai", "azure", "azure_ai", "aiohttp_openai", "openrouter"])
     def test_native_registered_models_keep_registry_priority(self, monkeypatch, model, provider):
         settings = type("", (), {
@@ -55,7 +57,9 @@ class TestGetMaxTokens:
 
         assert get_max_tokens(model) == 1050000
 
-    @pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-sol", "gpt-5.6"])
+    @pytest.mark.parametrize("model", [
+        "gpt-6-sol", "gpt-6-luna", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-sol", "gpt-5.6",
+    ])
     @pytest.mark.parametrize("custom_limit", [0, -1])
     def test_custom_provider_without_override_keeps_registered_limit(self, monkeypatch, model, custom_limit):
         settings = type("", (), {
