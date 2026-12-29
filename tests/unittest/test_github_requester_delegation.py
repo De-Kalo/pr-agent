@@ -234,7 +234,7 @@ async def test_spoofed_open_does_not_use_requester_token(monkeypatch, body):
 async def test_footer_names_the_requester(monkeypatch):
     from pr_agent.tools.pr_reviewer import _review_model_footer
 
-    completion = AsyncMock(return_value=("review", "stop"))
+    completion = AsyncMock(return_value=("review", "stop", "claude-sonnet-4-6"))
     monkeypatch.setattr(claude_code, "_claude_code_completion", completion)
     settings = deepcopy(github_app.get_settings())
     with request_cycle_context({"settings": settings}):

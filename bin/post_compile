@@ -4,15 +4,15 @@ set -euo pipefail
 # The Heroku Python buildpack omits extras on its initial sync.
 uv sync --locked --no-default-groups --extra codecommit
 
-claude_version=2.1.319
+claude_version=2.1.358
 case "$(uname -m)" in
     x86_64)
         platform=linux-x64
-        checksum=dabafec82ca1319fa43d8be36a10fc61b1d11821cb98ad5df04ad95e199b8eed
+        checksum=b4867406bbf4053e627d466a46dde08b509962e4f0cd240deefc08ed440617d5
         ;;
     aarch64)
         platform=linux-arm64
-        checksum=a7e687fd1cb054d651c7588223de3786c99d4c682365e3c3ae1e59ce7f3a591f
+        checksum=8e28298e689f84b8fbe66f09ecf9acade601a50383a2bf4631bb33dd1c21c401
         ;;
     *)
         echo "Unsupported architecture for Claude Code." >&2

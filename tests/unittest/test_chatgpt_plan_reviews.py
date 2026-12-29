@@ -52,7 +52,7 @@ async def test_chatgpt_plan_review_fallbacks(monkeypatch, winner):
         calls.append("claude")
         if winner == "api":
             raise RuntimeError("Claude unavailable")
-        return "review", "stop"
+        return "review", "stop", args[0]
 
     async def run_api(self, model, system, user, temperature, img_path):
         calls.append("api")
