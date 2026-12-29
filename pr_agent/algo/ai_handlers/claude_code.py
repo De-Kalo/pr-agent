@@ -123,7 +123,9 @@ async def _claude_code_completion(
     if not isinstance(result, str) or not result.strip():
         raise RuntimeError("Claude Code returned an empty completion.")
     # Claude Code can still switch models itself, for example after a safety classifier stops the first one.
-    used_model = " + ".join(response.get("modelUsage") or {}) or model
+    # The model with the most output wrote the review; a small helper call must not name it.
+    usage = response.get("modelUsage") or {}
+    used_model = max(usage, key=lambda name: usage[name].get("outputTokens") or 0, default=model)
     if used_model != model:
         get_logger().warning(f"Claude Code was asked for {model} but used {used_model}")
     return result, "length" if response.get("stop_reason") == "max_tokens" else "stop", used_model

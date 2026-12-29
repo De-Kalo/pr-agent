@@ -156,16 +156,18 @@ def _cli_error(status):
     return {"subtype": "success", "is_error": True, "api_error_status": status, "result": f"refused {status}"}
 
 
-def _cli_review(*models):
+def _cli_review(**output_tokens):
     return {
         "subtype": "success", "is_error": False, "result": "review", "stop_reason": "end_turn",
-        "modelUsage": {model: {} for model in models},
+        "modelUsage": {
+            model.replace("_", "-"): {"outputTokens": tokens} for model, tokens in output_tokens.items()
+        },
     }
 
 
 @pytest.mark.parametrize("status", [400, 403, 404])
 async def test_refused_opus_5_6_is_tried_once_with_opus_5_5(monkeypatch, status):
-    asked = _fake_claude_cli(monkeypatch, [_cli_error(status), _cli_review("claude-opus-5-5")])
+    asked = _fake_claude_cli(monkeypatch, [_cli_error(status), _cli_review(claude_opus_5_5=900)])
     logger = Mock()
     monkeypatch.setattr(claude_code, "get_logger", lambda: logger)
     init_run_details()
@@ -198,13 +200,20 @@ async def test_other_claude_failures_go_to_the_regular_chain(monkeypatch, model,
     assert len(asked) == len(statuses)
 
 
-async def test_footer_names_the_models_claude_code_really_used(monkeypatch):
-    _fake_claude_cli(monkeypatch, [_cli_review("claude-opus-5-6", "claude-opus-4-8")])
+@pytest.mark.parametrize(("usage", "named", "warned"), [
+    ({"claude_haiku_5_5": 20, "claude_opus_5_6": 900}, "claude-opus-5-6", False),
+    ({"claude_opus_5_6": 20, "claude_opus_4_8": 900}, "claude-opus-4-8", True),
+])
+async def test_footer_names_the_model_that_wrote_the_review(monkeypatch, usage, named, warned):
+    _fake_claude_cli(monkeypatch, [_cli_review(**usage)])
+    logger = Mock()
+    monkeypatch.setattr(claude_code, "get_logger", lambda: logger)
     init_run_details()
     handler = claude_code.ClaudeCodeAIHandler(token="author-token")
     await handler.chat_completion("claude-opus-5-6", "system", "diff")
     record_model_used("claude-opus-5-6", is_fallback=False)
-    assert "`claude-opus-5-6 + claude-opus-4-8` (Claude Code setup token)" in _review_model_footer()
+    assert f"**Reviewed with** `{named}` (Claude Code setup token)" in _review_model_footer()
+    assert logger.warning.called == warned
 
 
 @pytest.mark.parametrize(("commenter_id", "uses_author_backend"), [(42, True), (43, False)])
